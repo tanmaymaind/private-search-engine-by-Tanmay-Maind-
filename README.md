@@ -136,7 +136,12 @@ calculator: type “simple interest 10000 at 8% for 3 years”,
 10000 at 12% for 1 year compounded monthly” and the interest and
 the total amount appear at the top, with a Copy button for the
 result, computed entirely in your browser with no API call and
-nothing stored,
+nothing stored, travel time calculator: type “how long to travel
+300 km at 60 kmph”, “how fast to cover 300 km in 5 hours” or “how
+far can I travel in 3 hours at 60 km/h” and the trip time, the
+speed needed or the distance covered appears at the top, with a
+Copy button for the result, computed entirely in your browser with
+no API call and nothing stored,
 and shareable
 search links: searching updates the address bar to `?q=your query`
 (in place, with no extra history entry and nothing stored), with a
