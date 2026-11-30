@@ -2045,6 +2045,43 @@ function interestAnswer(p) {
   const copyText = `${title} ${tipMoney(interest)}, total amount ${tipMoney(total)}`;
   return `<section class="card ai-card"><h2>💰 ${title}</h2><p style="font-size:26px;margin:6px 0">Interest: <b>${tipMoney(interest)}</b></p><p style="font-size:20px;margin:6px 0">Total amount: <b>${tipMoney(total)}</b> (principal ${tipMoney(p.principal)} + interest ${tipMoney(interest)})</p><p>Principal ${tipMoney(p.principal)} at ${esc(String(p.rate))}% p.a. for ${esc(interestTenure(p.months))} (${esc(String(p.months))} months)${freq ? ` · ${freq}` : ""}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
 }
+// Travel time instant answer: "how long to travel 300 km at 60 kmph",
+// "travel time 120 km at 40 km/h" or "time to cover 500 km at 80 kmph"
+// shows how long the trip takes, in hours and minutes. Computed entirely
+// in your browser — no API call, nothing sent anywhere, nothing stored.
+// Only triggers on those explicit patterns, so normal searches never see
+// this card. Implausible numbers (or a distance in km with a speed in
+// mph, or the other way round) fall through to a normal search instead
+// of showing a nonsense time.
+function travelQuery(query) {
+  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:how\s+long\s+(?:does\s+it\s+take\s+to|will\s+it\s+take\s+to|to)|how\s+much\s+time\s+(?:does\s+it\s+take\s+to|to)|travel\s+time|time\s+to)\s+/, "");
+  if (!q) return null;
+  const m = /^(?:travel|cover|drive|go)?\s*([0-9.,]+)\s*(km|kilomet(?:er|re)s?|miles?|mi)\s+(?:at|with)\s+([0-9.]+)\s*(km\/h|kmph|kph|mph|miles?\s+per\s+hour|kilomet(?:er|re)s?\s+per\s+hour)$/.exec(q);
+  if (!m) return null;
+  const distance = parseFloat(m[1].replace(/,/g, ""));
+  const speed = parseFloat(m[3]);
+  const distMiles = /^(miles?|mi)$/.test(m[2]);
+  const speedMph = /^(mph|miles?\s+per\s+hour)$/.test(m[4]);
+  if (distMiles !== speedMph) return null;
+  if (!isFinite(distance) || !isFinite(speed)) return null;
+  if (distance <= 0 || distance > 100000) return null;
+  if (speed < 1 || speed > 1000) return null;
+  return { distance, speed, miles: distMiles };
+}
+function travelTimeText(totalMinutes) {
+  const mins = Math.round(totalMinutes);
+  if (mins < 60) return mins + (mins === 1 ? " minute" : " minutes");
+  const h = Math.floor(mins / 60), m = mins % 60;
+  const hs = h + (h === 1 ? " hour" : " hours");
+  return m === 0 ? hs : hs + " " + m + (m === 1 ? " minute" : " minutes");
+}
+function travelAnswer(p) {
+  const unit = p.miles ? "miles" : "km";
+  const speedUnit = p.miles ? "mph" : "km/h";
+  const time = travelTimeText(p.distance / p.speed * 60);
+  const copyText = `Travel time ${time} for ${instantFmt(p.distance)} ${unit} at ${instantFmt(p.speed)} ${speedUnit}`;
+  return `<section class="card ai-card"><h2>🚗 Travel time</h2><p style="font-size:26px;margin:6px 0"><b>${esc(time)}</b></p><p>${esc(instantFmt(p.distance))} ${unit} at ${esc(instantFmt(p.speed))} ${speedUnit}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+}
 // Translate instant answer: "translate hello to Hindi", "translate
 // good morning into Marathi", "how do you say thank you in Spanish"
 // or "how to say hello in French" shows the translation at the top,
@@ -2131,6 +2168,8 @@ function renderInstant(query) {
   if (gst) { el.innerHTML = gstAnswer(gst); return; }
   const intr = interestQuery(query);
   if (intr) { el.innerHTML = interestAnswer(intr); return; }
+  const trv = travelQuery(query);
+  if (trv) { el.innerHTML = travelAnswer(trv); return; }
   const tm = timerAnswer(query);
   if (tm) { el.innerHTML = tm; return; }
   const moon = moonPhaseAnswer(query);
