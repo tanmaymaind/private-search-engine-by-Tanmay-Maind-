@@ -130,7 +130,13 @@ browser with no API call and nothing stored, GST calculator: type
 including 18% gst” and the GST amount, the total with GST and the
 CGST/SGST split appear at the top — for an inclusive price the base
 price and the GST inside it are worked back out — computed entirely
-in your browser with no API call and nothing stored,
+in your browser with no API call and nothing stored, interest
+calculator: type “simple interest 10000 at 8% for 3 years”,
+“compound interest 10000 at 8% for 3 years” or “compound interest
+10000 at 12% for 1 year compounded monthly” and the interest and
+the total amount appear at the top, with a Copy button for the
+result, computed entirely in your browser with no API call and
+nothing stored,
 and shareable
 search links: searching updates the address bar to `?q=your query`
 (in place, with no extra history entry and nothing stored), with a
