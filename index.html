@@ -1995,6 +1995,40 @@ function gstAnswer(p) {
     : `<p style="font-size:26px;margin:6px 0">Total with GST: <b>${tipMoney(total)}</b></p><p style="font-size:20px;margin:6px 0">GST (${esc(String(p.rate))}%): <b>${tipMoney(gst)}</b> on a base price of <b>${tipMoney(base)}</b></p>`;
   return `<section class="card ai-card"><h2>🧾 GST calculator</h2>${headline}<p>CGST ${tipMoney(half)} + SGST ${tipMoney(half)} (each ${esc(String(p.rate / 2))}%)</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
 }
+// Simple interest calculator instant answer: "simple interest 10000
+// at 8% for 3 years", "simple interest on 10000 at 8% for 3 years"
+// or "si 10000 8% 3 years" shows the interest and the total amount.
+// Computed entirely in your browser — no API call, nothing sent
+// anywhere, nothing stored. Only triggers on those explicit patterns,
+// so normal searches never see this card. Implausible numbers fall
+// through to a normal search instead of showing a nonsense interest.
+function interestQuery(query) {
+  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much is)\s+/, "");
+  if (!q) return null;
+  const m = /^(?:simple\s+interest|si)\s+(?:on\s+|for\s+)?([0-9.,]+)\s+(?:at\s+)?([0-9.]+)\s*(?:%|percent)\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?)?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
+  if (!m) return null;
+  return interestParsed("simple", m[1], m[2], m[3], m[4], 1);
+}
+function interestParsed(kind, principalText, rateText, tenureText, tenureUnit, timesPerYear) {
+  const principal = parseFloat(principalText.replace(/,/g, ""));
+  const rate = parseFloat(rateText);
+  let months = parseFloat(tenureText);
+  if (!tenureUnit.startsWith("month")) months = months * 12;
+  if (!isFinite(principal) || !isFinite(rate) || !isFinite(months)) return null;
+  if (principal <= 0 || principal > 100000000 || rate < 0 || rate > 60) return null;
+  if (months < 1 || months > 360 || Math.floor(months) !== months) return null;
+  return { kind, principal, rate, months, timesPerYear };
+}
+function interestTenure(months) {
+  return months % 12 === 0 ? String(months / 12) + (months / 12 === 1 ? " year" : " years") : String(months) + " months";
+}
+function interestAnswer(p) {
+  const years = p.months / 12;
+  const interest = p.principal * p.rate / 100 * years;
+  const total = p.principal + interest;
+  const copyText = `Simple interest ${tipMoney(interest)}, total amount ${tipMoney(total)}`;
+  return `<section class="card ai-card"><h2>💰 Simple interest</h2><p style="font-size:26px;margin:6px 0">Interest: <b>${tipMoney(interest)}</b></p><p style="font-size:20px;margin:6px 0">Total amount: <b>${tipMoney(total)}</b> (principal ${tipMoney(p.principal)} + interest ${tipMoney(interest)})</p><p>Principal ${tipMoney(p.principal)} at ${esc(String(p.rate))}% p.a. for ${esc(interestTenure(p.months))} (${esc(String(p.months))} months)</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+}
 // Translate instant answer: "translate hello to Hindi", "translate
 // good morning into Marathi", "how do you say thank you in Spanish"
 // or "how to say hello in French" shows the translation at the top,
@@ -2079,6 +2113,8 @@ function renderInstant(query) {
   if (emi) { el.innerHTML = emiAnswer(emi); return; }
   const gst = gstQuery(query);
   if (gst) { el.innerHTML = gstAnswer(gst); return; }
+  const intr = interestQuery(query);
+  if (intr) { el.innerHTML = interestAnswer(intr); return; }
   const tm = timerAnswer(query);
   if (tm) { el.innerHTML = tm; return; }
   const moon = moonPhaseAnswer(query);
