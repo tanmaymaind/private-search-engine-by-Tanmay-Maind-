@@ -1998,16 +1998,24 @@ function gstAnswer(p) {
 // Simple interest calculator instant answer: "simple interest 10000
 // at 8% for 3 years", "simple interest on 10000 at 8% for 3 years"
 // or "si 10000 8% 3 years" shows the interest and the total amount.
-// Computed entirely in your browser — no API call, nothing sent
-// anywhere, nothing stored. Only triggers on those explicit patterns,
-// so normal searches never see this card. Implausible numbers fall
-// through to a normal search instead of showing a nonsense interest.
+// "compound interest 10000 at 8% for 3 years" (or "ci ...") works
+// the same way with yearly compounding, and "compounded monthly",
+// "compounded quarterly" or "compounded half-yearly" after the tenure
+// changes how often the interest compounds. Computed entirely in your
+// browser — no API call, nothing sent anywhere, nothing stored. Only
+// triggers on those explicit patterns, so normal searches never see
+// this card. Implausible numbers fall through to a normal search
+// instead of showing a nonsense interest.
+const INTEREST_COMPOUNDING = { "annually": 1, "yearly": 1, "half-yearly": 2, "half yearly": 2, "semi-annually": 2, "quarterly": 4, "monthly": 12 };
+const INTEREST_COMPOUNDING_LABEL = { 1: "annually", 2: "half-yearly", 4: "quarterly", 12: "monthly" };
 function interestQuery(query) {
   const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much is)\s+/, "");
   if (!q) return null;
-  const m = /^(?:simple\s+interest|si)\s+(?:on\s+|for\s+)?([0-9.,]+)\s+(?:at\s+)?([0-9.]+)\s*(?:%|percent)\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?)?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
-  if (!m) return null;
-  return interestParsed("simple", m[1], m[2], m[3], m[4], 1);
+  let m = /^(?:simple\s+interest|si)\s+(?:on\s+|for\s+)?([0-9.,]+)\s+(?:at\s+)?([0-9.]+)\s*(?:%|percent)\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?)?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
+  if (m) return interestParsed("simple", m[1], m[2], m[3], m[4], 1);
+  m = /^(?:compound\s+interest|ci)\s+(?:on\s+|for\s+)?([0-9.,]+)\s+(?:at\s+)?([0-9.]+)\s*(?:%|percent)\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?)?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)(?:\s+compounded\s+(annually|yearly|half-yearly|half yearly|semi-annually|quarterly|monthly))?$/.exec(q);
+  if (m) return interestParsed("compound", m[1], m[2], m[3], m[4], INTEREST_COMPOUNDING[m[5] || "annually"]);
+  return null;
 }
 function interestParsed(kind, principalText, rateText, tenureText, tenureUnit, timesPerYear) {
   const principal = parseFloat(principalText.replace(/,/g, ""));
@@ -2024,10 +2032,18 @@ function interestTenure(months) {
 }
 function interestAnswer(p) {
   const years = p.months / 12;
-  const interest = p.principal * p.rate / 100 * years;
-  const total = p.principal + interest;
-  const copyText = `Simple interest ${tipMoney(interest)}, total amount ${tipMoney(total)}`;
-  return `<section class="card ai-card"><h2>💰 Simple interest</h2><p style="font-size:26px;margin:6px 0">Interest: <b>${tipMoney(interest)}</b></p><p style="font-size:20px;margin:6px 0">Total amount: <b>${tipMoney(total)}</b> (principal ${tipMoney(p.principal)} + interest ${tipMoney(interest)})</p><p>Principal ${tipMoney(p.principal)} at ${esc(String(p.rate))}% p.a. for ${esc(interestTenure(p.months))} (${esc(String(p.months))} months)</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+  let interest, total;
+  if (p.kind === "compound") {
+    total = p.principal * Math.pow(1 + p.rate / 100 / p.timesPerYear, p.timesPerYear * years);
+    interest = total - p.principal;
+  } else {
+    interest = p.principal * p.rate / 100 * years;
+    total = p.principal + interest;
+  }
+  const title = p.kind === "compound" ? "Compound interest" : "Simple interest";
+  const freq = p.kind === "compound" ? `Compounded ${esc(INTEREST_COMPOUNDING_LABEL[p.timesPerYear])}` : "";
+  const copyText = `${title} ${tipMoney(interest)}, total amount ${tipMoney(total)}`;
+  return `<section class="card ai-card"><h2>💰 ${title}</h2><p style="font-size:26px;margin:6px 0">Interest: <b>${tipMoney(interest)}</b></p><p style="font-size:20px;margin:6px 0">Total amount: <b>${tipMoney(total)}</b> (principal ${tipMoney(p.principal)} + interest ${tipMoney(interest)})</p><p>Principal ${tipMoney(p.principal)} at ${esc(String(p.rate))}% p.a. for ${esc(interestTenure(p.months))} (${esc(String(p.months))} months)${freq ? ` · ${freq}` : ""}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
 }
 // Translate instant answer: "translate hello to Hindi", "translate
 // good morning into Marathi", "how do you say thank you in Spanish"
@@ -2304,7 +2320,7 @@ document.querySelectorAll("[data-tab-link]").forEach(a => a.addEventListener("cl
 }));
 
 // Animated placeholder: cycles example queries while the box is empty.
-const novaraPlaceholders = ["Best laptops 2026", "How to learn Python", "Weather in Tokyo", "Albert Einstein", "redis cache", "12 * 8", "10 km in miles", "convert 5 km to miles", "20% off 500", "days until Christmas", "what day is 25 December 2026", "translate hello to Hindi", "sunrise in Mumbai", "moon phase tonight", "roll a dice", "generate password", "timer 5 minutes", "age born 15 August 2000", "bmi 70 kg 175 cm", "tip 15% on 800", "emi 500000 10% 5 years", "gst on 1000 at 18%"];
+const novaraPlaceholders = ["Best laptops 2026", "How to learn Python", "Weather in Tokyo", "Albert Einstein", "redis cache", "12 * 8", "10 km in miles", "convert 5 km to miles", "20% off 500", "days until Christmas", "what day is 25 December 2026", "translate hello to Hindi", "sunrise in Mumbai", "moon phase tonight", "roll a dice", "generate password", "timer 5 minutes", "age born 15 August 2000", "bmi 70 kg 175 cm", "tip 15% on 800", "emi 500000 10% 5 years", "gst on 1000 at 18%", "simple interest 10000 at 8% for 3 years"];
 let novaraPlaceholderIdx = 0;
 setInterval(() => {
   const input = document.getElementById("q");
