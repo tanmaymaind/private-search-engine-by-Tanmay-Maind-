@@ -2047,26 +2047,53 @@ function interestAnswer(p) {
 }
 // Travel time instant answer: "how long to travel 300 km at 60 kmph",
 // "travel time 120 km at 40 km/h" or "time to cover 500 km at 80 kmph"
-// shows how long the trip takes, in hours and minutes. Computed entirely
-// in your browser — no API call, nothing sent anywhere, nothing stored.
-// Only triggers on those explicit patterns, so normal searches never see
-// this card. Implausible numbers (or a distance in km with a speed in
-// mph, or the other way round) fall through to a normal search instead
-// of showing a nonsense time.
+// shows how long the trip takes, in hours and minutes. The reverse
+// questions work too: "how fast to cover 300 km in 5 hours" shows the
+// speed needed, and "how far can I travel in 3 hours at 60 km/h" shows
+// the distance covered. Computed entirely in your browser — no API call,
+// nothing sent anywhere, nothing stored. Only triggers on those explicit
+// patterns, so normal searches never see this card. Implausible numbers
+// (or a distance in km with a speed in mph, or the other way round) fall
+// through to a normal search instead of showing a nonsense answer.
 function travelQuery(query) {
-  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:how\s+long\s+(?:does\s+it\s+take\s+to|will\s+it\s+take\s+to|to)|how\s+much\s+time\s+(?:does\s+it\s+take\s+to|to)|travel\s+time|time\s+to)\s+/, "");
+  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "");
   if (!q) return null;
-  const m = /^(?:travel|cover|drive|go)?\s*([0-9.,]+)\s*(km|kilomet(?:er|re)s?|miles?|mi)\s+(?:at|with)\s+([0-9.]+)\s*(km\/h|kmph|kph|mph|miles?\s+per\s+hour|kilomet(?:er|re)s?\s+per\s+hour)$/.exec(q);
-  if (!m) return null;
-  const distance = parseFloat(m[1].replace(/,/g, ""));
-  const speed = parseFloat(m[3]);
-  const distMiles = /^(miles?|mi)$/.test(m[2]);
-  const speedMph = /^(mph|miles?\s+per\s+hour)$/.test(m[4]);
-  if (distMiles !== speedMph) return null;
-  if (!isFinite(distance) || !isFinite(speed)) return null;
-  if (distance <= 0 || distance > 100000) return null;
-  if (speed < 1 || speed > 1000) return null;
-  return { distance, speed, miles: distMiles };
+  let m = /^(?:(?:how\s+long\s+(?:does\s+it\s+take\s+to|will\s+it\s+take\s+to|to)|how\s+much\s+time\s+(?:does\s+it\s+take\s+to|to)|travel\s+time|time\s+to)\s+)?(?:travel|cover|drive|go)?\s*([0-9.,]+)\s*(km|kilomet(?:er|re)s?|miles?|mi)\s+(?:at|with)\s+([0-9.]+)\s*(km\/h|kmph|kph|mph|miles?\s+per\s+hour|kilomet(?:er|re)s?\s+per\s+hour)$/.exec(q);
+  if (m) {
+    const distance = parseFloat(m[1].replace(/,/g, ""));
+    const speed = parseFloat(m[3]);
+    const distMiles = /^(miles?|mi)$/.test(m[2]);
+    const speedMph = /^(mph|miles?\s+per\s+hour)$/.test(m[4]);
+    if (distMiles !== speedMph) return null;
+    if (!isFinite(distance) || !isFinite(speed)) return null;
+    if (distance <= 0 || distance > 100000) return null;
+    if (speed < 1 || speed > 1000) return null;
+    return { distance, speed, miles: distMiles };
+  }
+  m = /^(?:how\s+fast\s+(?:do\s+i\s+need\s+to\s+go\s+to|to)|what\s+speed\s+(?:do\s+i\s+need\s+to\s+go\s+to|to)|speed\s+needed\s+to)\s+(?:travel|cover|drive|go)?\s*([0-9.,]+)\s*(km|kilomet(?:er|re)s?|miles?|mi)\s+(?:in|within)\s+([0-9.]+)\s*(hours?|hrs?|minutes?|mins?)$/.exec(q);
+  if (m) {
+    const distance = parseFloat(m[1].replace(/,/g, ""));
+    let hours = parseFloat(m[3]);
+    if (m[4].startsWith("min")) hours = hours / 60;
+    if (!isFinite(distance) || !isFinite(hours)) return null;
+    if (distance <= 0 || distance > 100000) return null;
+    if (hours <= 0 || hours > 24) return null;
+    if (distance / hours > 1000) return null;
+    return { kind: "speed", distance, hours, miles: /^(miles?|mi)$/.test(m[2]) };
+  }
+  m = /^(?:how\s+far\s+(?:can\s+i|will\s+i|do\s+i|to)\s+)?(?:travel|drive|go)?\s*in\s+([0-9.]+)\s*(hours?|hrs?|minutes?|mins?)\s+(?:at|with)\s+([0-9.]+)\s*(km\/h|kmph|kph|mph|miles?\s+per\s+hour|kilomet(?:er|re)s?\s+per\s+hour)$/.exec(q);
+  if (!m) m = /^distance\s+(?:covered|travelled|traveled)\s+in\s+([0-9.]+)\s*(hours?|hrs?|minutes?|mins?)\s+(?:at|with)\s+([0-9.]+)\s*(km\/h|kmph|kph|mph|miles?\s+per\s+hour|kilomet(?:er|re)s?\s+per\s+hour)$/.exec(q);
+  if (m) {
+    let hours = parseFloat(m[1]);
+    if (m[2].startsWith("min")) hours = hours / 60;
+    const speed = parseFloat(m[3]);
+    if (!isFinite(hours) || !isFinite(speed)) return null;
+    if (hours <= 0 || hours > 24) return null;
+    if (speed < 1 || speed > 1000) return null;
+    if (speed * hours > 100000) return null;
+    return { kind: "distance", speed, hours, miles: /^(mph|miles?\s+per\s+hour)$/.test(m[4]) };
+  }
+  return null;
 }
 function travelTimeText(totalMinutes) {
   const mins = Math.round(totalMinutes);
@@ -2078,6 +2105,18 @@ function travelTimeText(totalMinutes) {
 function travelAnswer(p) {
   const unit = p.miles ? "miles" : "km";
   const speedUnit = p.miles ? "mph" : "km/h";
+  if (p.kind === "speed") {
+    const speed = instantFmt(Math.round(p.distance / p.hours * 100) / 100);
+    const time = travelTimeText(p.hours * 60);
+    const copyText = `Speed needed ${speed} ${speedUnit} to cover ${instantFmt(p.distance)} ${unit} in ${time}`;
+    return `<section class="card ai-card"><h2>🚗 Speed needed</h2><p style="font-size:26px;margin:6px 0"><b>${esc(speed)} ${speedUnit}</b></p><p>To cover ${esc(instantFmt(p.distance))} ${unit} in ${esc(time)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+  }
+  if (p.kind === "distance") {
+    const dist = instantFmt(Math.round(p.speed * p.hours * 100) / 100);
+    const time = travelTimeText(p.hours * 60);
+    const copyText = `Distance ${dist} ${unit} in ${time} at ${instantFmt(p.speed)} ${speedUnit}`;
+    return `<section class="card ai-card"><h2>🚗 Distance covered</h2><p style="font-size:26px;margin:6px 0"><b>${esc(dist)} ${unit}</b></p><p>In ${esc(time)} at ${esc(instantFmt(p.speed))} ${speedUnit}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+  }
   const time = travelTimeText(p.distance / p.speed * 60);
   const copyText = `Travel time ${time} for ${instantFmt(p.distance)} ${unit} at ${instantFmt(p.speed)} ${speedUnit}`;
   return `<section class="card ai-card"><h2>🚗 Travel time</h2><p style="font-size:26px;margin:6px 0"><b>${esc(time)}</b></p><p>${esc(instantFmt(p.distance))} ${unit} at ${esc(instantFmt(p.speed))} ${speedUnit}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
@@ -2359,7 +2398,7 @@ document.querySelectorAll("[data-tab-link]").forEach(a => a.addEventListener("cl
 }));
 
 // Animated placeholder: cycles example queries while the box is empty.
-const novaraPlaceholders = ["Best laptops 2026", "How to learn Python", "Weather in Tokyo", "Albert Einstein", "redis cache", "12 * 8", "10 km in miles", "convert 5 km to miles", "20% off 500", "days until Christmas", "what day is 25 December 2026", "translate hello to Hindi", "sunrise in Mumbai", "moon phase tonight", "roll a dice", "generate password", "timer 5 minutes", "age born 15 August 2000", "bmi 70 kg 175 cm", "tip 15% on 800", "emi 500000 10% 5 years", "gst on 1000 at 18%", "simple interest 10000 at 8% for 3 years"];
+const novaraPlaceholders = ["Best laptops 2026", "How to learn Python", "Weather in Tokyo", "Albert Einstein", "redis cache", "12 * 8", "10 km in miles", "convert 5 km to miles", "20% off 500", "days until Christmas", "what day is 25 December 2026", "translate hello to Hindi", "sunrise in Mumbai", "moon phase tonight", "roll a dice", "generate password", "timer 5 minutes", "age born 15 August 2000", "bmi 70 kg 175 cm", "tip 15% on 800", "emi 500000 10% 5 years", "gst on 1000 at 18%", "simple interest 10000 at 8% for 3 years", "how long to travel 300 km at 60 kmph"];
 let novaraPlaceholderIdx = 0;
 setInterval(() => {
   const input = document.getElementById("q");
