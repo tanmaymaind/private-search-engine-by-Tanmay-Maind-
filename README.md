@@ -141,7 +141,12 @@ nothing stored, travel time calculator: type “how long to travel
 far can I travel in 3 hours at 60 km/h” and the trip time, the
 speed needed or the distance covered appears at the top, with a
 Copy button for the result, computed entirely in your browser with
-no API call and nothing stored,
+no API call and nothing stored, fuel cost calculator: type “fuel
+cost 300 km at 15 kmpl petrol 105”, “how much fuel for 300 km at
+15 kmpl” or “fuel cost 200 miles at 30 mpg petrol 3.5” and the
+trip cost, the litres or gallons needed and the cost per km or per
+mile appear at the top, with a Copy button for the result, computed
+entirely in your browser with no API call and nothing stored,
 and shareable
 search links: searching updates the address bar to `?q=your query`
 (in place, with no extra history entry and nothing stored), with a
