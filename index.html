@@ -2126,58 +2126,78 @@ function travelAnswer(p) {
 // or "diesel cost 500 km 20 kmpl 95" shows the trip cost, the litres
 // needed and the cost per km. Without a price — "how much fuel for
 // 300 km at 15 kmpl" or "fuel needed for 300 km at 15 kmpl" — it
-// shows just the litres needed. Computed entirely in your browser —
-// no API call, nothing sent anywhere, nothing stored. Only triggers
-// on those explicit patterns, so normal searches never see this card.
-// Implausible numbers fall through to a normal search instead of
-// showing a nonsense cost. Prices are per litre, in rupees.
+// shows just the litres needed. Miles work the same way: "fuel cost
+// 200 miles at 30 mpg petrol 3.5" shows gallons and the cost in
+// dollars. Computed entirely in your browser — no API call, nothing
+// sent anywhere, nothing stored. Only triggers on those explicit
+// patterns, so normal searches never see this card. Implausible
+// numbers fall through to a normal search instead of showing a
+// nonsense cost. Prices are per litre in rupees, or per gallon in
+// dollars for miles.
 function fuelQuery(query) {
   const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much is)\s+/, "");
   if (!q) return null;
   // "fuel cost 300 km at 15 kmpl petrol 105" — the price is optional;
-  // without it the answer is litres only.
-  let m = /^(?:(fuel|petrol|diesel|cng)\s+)?cost(?:\s+for)?\s+([0-9.,]+)\s*(?:km|kilomet(?:er|re)s?)\s+(?:at\s+)?([0-9.]+)\s*(?:kmpl|km\/l|km\s+per\s+lit(?:er|re)|mileage)(?:\s+(?:at\s+)?(?:petrol|diesel|fuel|cng)?\s*₹?\s*([0-9.,]+)\s*(?:per\s+lit(?:er|re)|rs)?)?$/.exec(q);
+  // without it the answer is litres only. "mileage" on its own takes
+  // its meaning from the distance unit (kmpl for km, mpg for miles).
+  let m = /^(?:(fuel|petrol|diesel|cng)\s+)?cost(?:\s+for)?\s+([0-9.,]+)\s*(km|kilomet(?:er|re)s?|miles?|mi)\s+(?:at\s+)?([0-9.]+)\s*(kmpl|km\/l|km\s+per\s+lit(?:er|re)|mileage|mpg|miles?\s+per\s+gallon)(?:\s+(?:at\s+)?(?:petrol|diesel|fuel|cng)?\s*\$?₹?\s*([0-9.,]+)\s*(?:per\s+lit(?:er|re)|per\s+gallon|rs)?)?$/.exec(q);
   if (m) {
-    const distance = parseFloat(m[2].replace(/,/g, ""));
-    const mileage = parseFloat(m[3]);
-    const price = m[4] === undefined ? null : parseFloat(m[4].replace(/,/g, ""));
-    if (!isFinite(distance) || !isFinite(mileage)) return null;
-    if (distance <= 0 || distance > 100000) return null;
-    if (mileage < 1 || mileage > 200) return null;
-    if (price !== null && (!isFinite(price) || price <= 0 || price > 1000)) return null;
-    return { distance, mileage, price, fuel: m[1] || "fuel" };
+    const parsed = fuelParsed(m[1], m[2], m[3], m[4], m[5], m[6]);
+    if (parsed) return parsed;
+    return null;
   }
   // "how much fuel for 300 km at 15 kmpl" / "fuel needed for 300 km
   // at 15 kmpl" — litres only, no price involved.
-  m = /^(?:how much\s+)?(?:(fuel|petrol|diesel|cng)\s+)?(?:needed|do i need|will i need|required)?\s*for\s+([0-9.,]+)\s*(?:km|kilomet(?:er|re)s?)\s+(?:at\s+)?([0-9.]+)\s*(?:kmpl|km\/l|km\s+per\s+lit(?:er|re)|mileage)$/.exec(q);
+  m = /^(?:how much\s+)?(?:(fuel|petrol|diesel|cng)\s+)?(?:needed|do i need|will i need|required)?\s*for\s+([0-9.,]+)\s*(km|kilomet(?:er|re)s?|miles?|mi)\s+(?:at\s+)?([0-9.]+)\s*(kmpl|km\/l|km\s+per\s+lit(?:er|re)|mileage|mpg|miles?\s+per\s+gallon)$/.exec(q);
   if (m) {
-    const distance = parseFloat(m[2].replace(/,/g, ""));
-    const mileage = parseFloat(m[3]);
-    if (!isFinite(distance) || !isFinite(mileage)) return null;
-    if (distance <= 0 || distance > 100000) return null;
-    if (mileage < 1 || mileage > 200) return null;
-    return { distance, mileage, price: null, fuel: m[1] || "fuel" };
+    const parsed = fuelParsed(m[1], m[2], m[3], m[4], m[5], undefined);
+    if (parsed) return parsed;
+    return null;
   }
   return null;
 }
+// Shared validation for both fuel patterns: the distance and mileage
+// units must agree (km with kmpl, miles with mpg), and the numbers
+// must be plausible — otherwise the query falls through to a normal
+// search.
+function fuelParsed(fuelText, distText, distUnit, mileText, mileUnit, priceText) {
+  const distance = parseFloat(distText.replace(/,/g, ""));
+  const mileage = parseFloat(mileText);
+  const price = priceText === undefined ? null : parseFloat(priceText.replace(/,/g, ""));
+  const distMiles = /^(miles?|mi)$/.test(distUnit);
+  const mileMpg = /^(mpg|miles?\s+per\s+gallon)$/.test(mileUnit);
+  const mileKmpl = /^(kmpl|km\/l|km\s+per\s+lit(?:er|re))$/.test(mileUnit);
+  if ((mileMpg && !distMiles) || (mileKmpl && distMiles)) return null;
+  if (!isFinite(distance) || !isFinite(mileage)) return null;
+  if (distance <= 0 || distance > 100000) return null;
+  if (mileage < 1 || mileage > 200) return null;
+  if (price !== null && (!isFinite(price) || price <= 0 || price > 1000)) return null;
+  return { distance, mileage, price, miles: distMiles, fuel: fuelText || "fuel" };
+}
 function fuelAnswer(p) {
-  const litres = p.distance / p.mileage;
-  const litresText = instantFmt(Math.round(litres * 100) / 100);
-  if (litresText === null) return "";
+  const vol = p.distance / p.mileage;
+  const volText = instantFmt(Math.round(vol * 100) / 100);
+  if (volText === null) return "";
   const distText = instantFmt(p.distance);
   const mileText = instantFmt(p.mileage);
+  const distUnit = p.miles ? "miles" : "km";
+  const mileUnit = p.miles ? "mpg" : "kmpl";
+  const volUnit = p.miles ? "gallons" : "litres";
+  const volWord = p.miles ? "per gallon" : "per litre";
+  const cur = p.miles ? "$" : "₹";
+  const perUnit = p.miles ? "per mile" : "per km";
   const fuelWord = p.fuel === "fuel" ? "Fuel" : p.fuel.charAt(0).toUpperCase() + p.fuel.slice(1);
   if (p.price === null) {
-    const copyText = `${fuelWord} needed ${litresText} litres for ${distText} km at ${mileText} kmpl`;
-    return `<section class="card ai-card"><h2>⛽ ${esc(fuelWord)} needed</h2><p style="font-size:26px;margin:6px 0"><b>${esc(litresText)} litres</b></p><p>For ${esc(distText)} km at ${esc(mileText)} kmpl</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+    const copyText = `${fuelWord} needed ${volText} ${volUnit} for ${distText} ${distUnit} at ${mileText} ${mileUnit}`;
+    return `<section class="card ai-card"><h2>⛽ ${esc(fuelWord)} needed</h2><p style="font-size:26px;margin:6px 0"><b>${esc(volText)} ${esc(volUnit)}</b></p><p>For ${esc(distText)} ${esc(distUnit)} at ${esc(mileText)} ${esc(mileUnit)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
   }
-  const cost = litres * p.price;
+  const cost = vol * p.price;
   const costText = tipMoney(cost);
   const perKmText = tipMoney(p.price / p.mileage);
   const priceText = tipMoney(p.price);
   if (!costText || !perKmText || !priceText) return "";
-  const copyText = `${fuelWord} cost ₹${costText} for ${distText} km (${litresText} litres at ₹${priceText} per litre)`;
-  return `<section class="card ai-card"><h2>⛽ ${esc(fuelWord)} cost</h2><p style="font-size:26px;margin:6px 0">Trip cost: <b>₹${esc(costText)}</b></p><p style="font-size:20px;margin:6px 0">${esc(litresText)} litres at ₹${esc(priceText)} per litre · <b>₹${esc(perKmText)} per km</b></p><p>For ${esc(distText)} km at ${esc(mileText)} kmpl</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+  const copyText = `${fuelWord} cost ${cur}${costText} for ${distText} ${distUnit} (${volText} ${volUnit} at ${cur}${priceText} ${volWord})`;
+  return `<section class="card ai-card"><h2>⛽ ${esc(fuelWord)} cost</h2><p style="font-size:26px;margin:6px 0">Trip cost: <b>${esc(cur)}${esc(costText)}</b></p><p style="font-size:20px;margin:6px 0">${esc(volText)} ${esc(volUnit)} at ${esc(cur)}${esc(priceText)} ${esc(volWord)} · <b>${esc(cur)}${esc(perKmText)} ${esc(perUnit)}</b></p><p>For ${esc(distText)} ${esc(distUnit)} at ${esc(mileText)} ${esc(mileUnit)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
 }
 // Translate instant answer: "translate hello to Hindi", "translate
 // good morning into Marathi", "how do you say thank you in Spanish"
