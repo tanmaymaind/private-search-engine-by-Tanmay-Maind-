@@ -2201,7 +2201,10 @@ function fuelAnswer(p) {
 }
 // Download time calculator instant answer: "download time 2 GB at 10
 // Mbps", "how long to download 500 MB at 5 Mbps" or "download 1.5 GB
-// at 20 mbps" shows how long the download takes. Speeds can be in bits
+// at 20 mbps" shows how long the download takes. The reverse questions
+// work too: "what speed to download 2 GB in 10 minutes" shows the
+// speed needed, and "how much can I download in 1 hour at 10 Mbps"
+// shows the size you get in that time. Speeds can be in bits
 // per second (kbps, Mbps, Gbps) or bytes per second (KB/s, MB/s,
 // GB/s). Sizes use 1024-based units, matching the site's data converter
 // (1 MB = 1024 KB); speeds use the usual ISP convention (1 Mbps =
@@ -2229,6 +2232,36 @@ function downloadQuery(query) {
     const seconds = bytes * 8 / bps;
     if (seconds > 7 * 86400) return null;
     return { kind: "time", bytes, bps, seconds };
+  }
+  // "what speed to download 2 GB in 10 minutes" / "speed needed to
+  // download 500 MB in 5 minutes".
+  m = new RegExp("^(?:what\\s+speed\\s+(?:do\\s+i\\s+need\\s+to|to)|speed\\s+needed\\s+to|how\\s+fast\\s+(?:do\\s+i\\s+need\\s+to|to))\\s+(?:download\\s+)?([0-9.,]+)\\s*" + sizeUnit + "\\s+(?:in|within)\\s+([0-9.]+)\\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)$").exec(q);
+  if (m) {
+    const bytes = parseFloat(m[1].replace(/,/g, "")) * DOWNLOAD_SIZE[m[2]];
+    let seconds = parseFloat(m[3]);
+    if (/^(minutes?|mins?)$/.test(m[4])) seconds = seconds * 60;
+    else if (/^(hours?|hrs?)$/.test(m[4])) seconds = seconds * 3600;
+    if (!isFinite(bytes) || !isFinite(seconds)) return null;
+    if (bytes <= 0 || bytes > 100 * 1099511627776) return null;
+    if (seconds <= 0 || seconds > 86400) return null;
+    const bps = bytes * 8 / seconds;
+    if (bps < 1e3 || bps > 1e11) return null;
+    return { kind: "speed", bytes, bps, seconds };
+  }
+  // "how much can I download in 1 hour at 10 Mbps" / "download in 2
+  // hours at 50 mbps" / bare "in 30 minutes at 10 Mbps".
+  m = new RegExp("^(?:how\\s+much\\s+(?:data\\s+)?(?:can\\s+i|will\\s+i|do\\s+i)\\s+)?(?:download\\s+)?(?:in|within)\\s+([0-9.]+)\\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\\s+(?:at|with|on)\\s+([0-9.]+)\\s*" + speedUnit + "$").exec(q);
+  if (m) {
+    let seconds = parseFloat(m[1]);
+    if (/^(minutes?|mins?)$/.test(m[2])) seconds = seconds * 60;
+    else if (/^(hours?|hrs?)$/.test(m[2])) seconds = seconds * 3600;
+    const bps = parseFloat(m[3]) * DOWNLOAD_SPEED[m[4]];
+    if (!isFinite(seconds) || !isFinite(bps)) return null;
+    if (seconds <= 0 || seconds > 86400) return null;
+    if (bps < 1e3 || bps > 1e11) return null;
+    const bytes = bps * seconds / 8;
+    if (bytes <= 0 || bytes > 100 * 1099511627776) return null;
+    return { kind: "size", bytes, bps, seconds };
   }
   return null;
 }
@@ -2265,8 +2298,17 @@ function downloadAnswer(p) {
   if (!sizeText || !speedText) return "";
   const time = downloadTimeText(p.seconds);
   if (!time) return "";
+  const note = `<p class="muted">1 MB = 1024 KB · 1 Mbps = 1,000,000 bits per second. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p>`;
+  if (p.kind === "speed") {
+    const copyText = `Speed needed ${speedText} to download ${sizeText} in ${time}`;
+    return `<section class="card ai-card"><h2>⬇️ Speed needed</h2><p style="font-size:26px;margin:6px 0"><b>${esc(speedText)}</b></p><p>To download ${esc(sizeText)} in ${esc(time)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p>${note}</section>`;
+  }
+  if (p.kind === "size") {
+    const copyText = `You can download ${sizeText} in ${time} at ${speedText}`;
+    return `<section class="card ai-card"><h2>⬇️ Download size</h2><p style="font-size:26px;margin:6px 0"><b>${esc(sizeText)}</b></p><p>In ${esc(time)} at ${esc(speedText)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p>${note}</section>`;
+  }
   const copyText = `Download time ${time} for ${sizeText} at ${speedText}`;
-  return `<section class="card ai-card"><h2>⬇️ Download time</h2><p style="font-size:26px;margin:6px 0"><b>${esc(time)}</b></p><p>${esc(sizeText)} at ${esc(speedText)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">1 MB = 1024 KB · 1 Mbps = 1,000,000 bits per second. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+  return `<section class="card ai-card"><h2>⬇️ Download time</h2><p style="font-size:26px;margin:6px 0"><b>${esc(time)}</b></p><p>${esc(sizeText)} at ${esc(speedText)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p>${note}</section>`;
 }
 // Translate instant answer: "translate hello to Hindi", "translate
 // good morning into Marathi", "how do you say thank you in Spanish"
