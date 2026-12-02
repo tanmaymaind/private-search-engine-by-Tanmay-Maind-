@@ -147,6 +147,12 @@ cost 300 km at 15 kmpl petrol 105”, “how much fuel for 300 km at
 trip cost, the litres or gallons needed and the cost per km or per
 mile appear at the top, with a Copy button for the result, computed
 entirely in your browser with no API call and nothing stored,
+download time calculator: type “download time 2 GB at 10 Mbps”,
+“how long to download 500 MB at 5 Mbps”, “what speed to download
+2 GB in 10 minutes” or “how much can I download in 1 hour at 10 Mbps”
+and the download time, the speed needed or the size you get in that
+time appears at the top, with a Copy button for the result, computed
+entirely in your browser with no API call and nothing stored,
 and shareable
 search links: searching updates the address bar to `?q=your query`
 (in place, with no extra history entry and nothing stored), with a
