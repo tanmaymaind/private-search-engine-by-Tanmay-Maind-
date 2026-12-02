@@ -2199,6 +2199,75 @@ function fuelAnswer(p) {
   const copyText = `${fuelWord} cost ${cur}${costText} for ${distText} ${distUnit} (${volText} ${volUnit} at ${cur}${priceText} ${volWord})`;
   return `<section class="card ai-card"><h2>⛽ ${esc(fuelWord)} cost</h2><p style="font-size:26px;margin:6px 0">Trip cost: <b>${esc(cur)}${esc(costText)}</b></p><p style="font-size:20px;margin:6px 0">${esc(volText)} ${esc(volUnit)} at ${esc(cur)}${esc(priceText)} ${esc(volWord)} · <b>${esc(cur)}${esc(perKmText)} ${esc(perUnit)}</b></p><p>For ${esc(distText)} ${esc(distUnit)} at ${esc(mileText)} ${esc(mileUnit)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
 }
+// Download time calculator instant answer: "download time 2 GB at 10
+// Mbps", "how long to download 500 MB at 5 Mbps" or "download 1.5 GB
+// at 20 mbps" shows how long the download takes. Speeds can be in bits
+// per second (kbps, Mbps, Gbps) or bytes per second (KB/s, MB/s,
+// GB/s). Sizes use 1024-based units, matching the site's data converter
+// (1 MB = 1024 KB); speeds use the usual ISP convention (1 Mbps =
+// 1,000,000 bits per second). Computed entirely in your browser — no
+// API call, nothing sent anywhere, nothing stored. Only triggers on
+// those explicit patterns, so normal searches never see this card.
+// Implausible numbers fall through to a normal search instead of
+// showing a nonsense time.
+const DOWNLOAD_SIZE = { b: 1, byte: 1, bytes: 1, kb: 1024, kilobyte: 1024, kilobytes: 1024, mb: 1048576, megabyte: 1048576, megabytes: 1048576, gb: 1073741824, gigabyte: 1073741824, gigabytes: 1073741824, tb: 1099511627776, terabyte: 1099511627776, terabytes: 1099511627776 };
+const DOWNLOAD_SPEED = { kbps: 1e3, mbps: 1e6, gbps: 1e9, "kb/s": 8e3, "mb/s": 8e6, "gb/s": 8e9 };
+function downloadQuery(query) {
+  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "");
+  if (!q) return null;
+  const sizeUnit = "(b|bytes?|kb|kilobytes?|mb|megabytes?|gb|gigabytes?|tb|terabytes?)";
+  const speedUnit = "(kbps|mbps|gbps|kb\\/s|mb\\/s|gb\\/s)";
+  // "download time 2 GB at 10 Mbps" / "how long to download 500 MB at
+  // 5 Mbps" / "download 1.5 GB at 20 mbps" / bare "2 GB at 10 Mbps".
+  let m = new RegExp("^(?:(?:how\\s+long\\s+(?:does\\s+it\\s+take\\s+to|will\\s+it\\s+take\\s+to|to)|how\\s+much\\s+time\\s+(?:does\\s+it\\s+take\\s+to|to)|download\\s+time|time\\s+to|download)\\s+)?(?:(?:download|for)\\s+)?([0-9.,]+)\\s*" + sizeUnit + "\\s+(?:at|with|on)\\s+([0-9.]+)\\s*" + speedUnit + "$").exec(q);
+  if (m) {
+    const bytes = parseFloat(m[1].replace(/,/g, "")) * DOWNLOAD_SIZE[m[2]];
+    const bps = parseFloat(m[3]) * DOWNLOAD_SPEED[m[4]];
+    if (!isFinite(bytes) || !isFinite(bps)) return null;
+    if (bytes <= 0 || bytes > 100 * 1099511627776) return null;
+    if (bps < 1e3 || bps > 1e11) return null;
+    const seconds = bytes * 8 / bps;
+    if (seconds > 7 * 86400) return null;
+    return { kind: "time", bytes, bps, seconds };
+  }
+  return null;
+}
+function downloadTimeText(totalSeconds) {
+  const s = totalSeconds;
+  if (s < 1) { const v = instantFmt(Math.round(s * 100) / 100); return v === null ? "" : v + " seconds"; }
+  if (s < 10) { const v = instantFmt(Math.round(s * 10) / 10); return v === null ? "" : v + " seconds"; }
+  const whole = Math.round(s);
+  if (whole < 60) return whole + (whole === 1 ? " second" : " seconds");
+  const m = Math.floor(whole / 60); const sec = whole % 60;
+  if (m < 60) {
+    const ms = m + (m === 1 ? " minute" : " minutes");
+    return sec === 0 ? ms : ms + " " + sec + (sec === 1 ? " second" : " seconds");
+  }
+  const h = Math.floor(m / 60); const mm = m % 60;
+  const hs = h + (h === 1 ? " hour" : " hours");
+  return mm === 0 ? hs : hs + " " + mm + (mm === 1 ? " minute" : " minutes");
+}
+function downloadSizeText(bytes) {
+  const units = [["TB", 1099511627776], ["GB", 1073741824], ["MB", 1048576], ["KB", 1024], ["B", 1]];
+  for (const u of units) {
+    if (bytes >= u[1]) { const v = instantFmt(Math.round(bytes / u[1] * 100) / 100); return v === null ? "" : v + " " + u[0]; }
+  }
+  return instantFmt(bytes) + " B";
+}
+function downloadSpeedText(bps) {
+  if (bps >= 1e9) { const v = instantFmt(Math.round(bps / 1e9 * 100) / 100); return v === null ? "" : v + " Gbps"; }
+  if (bps >= 1e6) { const v = instantFmt(Math.round(bps / 1e6 * 100) / 100); return v === null ? "" : v + " Mbps"; }
+  const v = instantFmt(Math.round(bps / 1e3 * 100) / 100); return v === null ? "" : v + " Kbps";
+}
+function downloadAnswer(p) {
+  const sizeText = downloadSizeText(p.bytes);
+  const speedText = downloadSpeedText(p.bps);
+  if (!sizeText || !speedText) return "";
+  const time = downloadTimeText(p.seconds);
+  if (!time) return "";
+  const copyText = `Download time ${time} for ${sizeText} at ${speedText}`;
+  return `<section class="card ai-card"><h2>⬇️ Download time</h2><p style="font-size:26px;margin:6px 0"><b>${esc(time)}</b></p><p>${esc(sizeText)} at ${esc(speedText)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">1 MB = 1024 KB · 1 Mbps = 1,000,000 bits per second. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+}
 // Translate instant answer: "translate hello to Hindi", "translate
 // good morning into Marathi", "how do you say thank you in Spanish"
 // or "how to say hello in French" shows the translation at the top,
@@ -2289,6 +2358,8 @@ function renderInstant(query) {
   if (trv) { el.innerHTML = travelAnswer(trv); return; }
   const fuel = fuelQuery(query);
   if (fuel) { const fa = fuelAnswer(fuel); if (fa) { el.innerHTML = fa; return; } }
+  const dl = downloadQuery(query);
+  if (dl) { const da = downloadAnswer(dl); if (da) { el.innerHTML = da; return; } }
   const tm = timerAnswer(query);
   if (tm) { el.innerHTML = tm; return; }
   const moon = moonPhaseAnswer(query);
