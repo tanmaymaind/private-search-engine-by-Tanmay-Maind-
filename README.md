@@ -153,6 +153,12 @@ download time calculator: type “download time 2 GB at 10 Mbps”,
 and the download time, the speed needed or the size you get in that
 time appears at the top, with a Copy button for the result, computed
 entirely in your browser with no API call and nothing stored,
+number in words: type “12345 in words”, “write 250000 in words”,
+“10000000 in words” or “how do you write 12345” and the number
+spelled out appears at the top, using Indian numbering (lakh and
+crore), with decimals read digit by digit and negatives shown as
+“Minus”, plus a Copy button for the result, computed entirely in
+your browser with no API call and nothing stored,
 and shareable
 search links: searching updates the address bar to `?q=your query`
 (in place, with no extra history entry and nothing stored), with a
