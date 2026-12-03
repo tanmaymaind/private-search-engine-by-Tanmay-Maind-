@@ -2310,6 +2310,62 @@ function downloadAnswer(p) {
   const copyText = `Download time ${time} for ${sizeText} at ${speedText}`;
   return `<section class="card ai-card"><h2>⬇️ Download time</h2><p style="font-size:26px;margin:6px 0"><b>${esc(time)}</b></p><p>${esc(sizeText)} at ${esc(speedText)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p>${note}</section>`;
 }
+// Number in words instant answer: "12345 in words", "write 250000 in
+// words" or "10000000 in words" spells the number out, using Indian
+// numbering (lakh = 1,00,000 and crore = 1,00,00,000) — handy for
+// cheque amounts. Decimals are read digit by digit after "point"
+// ("12.5 in words" → "Twelve point Five") and negatives get a "Minus"
+// prefix. Integers up to 99,99,99,999 are supported; anything larger
+// falls through to a normal search. Computed entirely in your browser —
+// no API call, nothing sent anywhere, nothing stored. Only triggers on
+// those explicit patterns, so normal searches never see this card.
+const NUM_WORDS_ONES = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const NUM_WORDS_TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+function numberUnder100(n) {
+  if (n < 20) return NUM_WORDS_ONES[n];
+  const t = NUM_WORDS_TENS[Math.floor(n / 10)];
+  return n % 10 === 0 ? t : t + " " + NUM_WORDS_ONES[n % 10];
+}
+function numberUnder1000(n) {
+  if (n < 100) return numberUnder100(n);
+  const h = NUM_WORDS_ONES[Math.floor(n / 100)] + " Hundred";
+  return n % 100 === 0 ? h : h + " " + numberUnder100(n % 100);
+}
+function numberToWords(n) {
+  if (!Number.isInteger(n) || n < 0 || n >= 1000000000) return null;
+  if (n === 0) return "Zero";
+  const parts = [];
+  let rest = n;
+  const crore = Math.floor(rest / 10000000); rest %= 10000000;
+  const lakh = Math.floor(rest / 100000); rest %= 100000;
+  const thousand = Math.floor(rest / 1000); rest %= 1000;
+  if (crore) parts.push(numberUnder1000(crore) + " Crore");
+  if (lakh) parts.push(numberUnder1000(lakh) + " Lakh");
+  if (thousand) parts.push(numberUnder1000(thousand) + " Thousand");
+  if (rest) parts.push(numberUnder1000(rest));
+  return parts.join(" ");
+}
+function wordsQuery(query) {
+  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "");
+  if (!q) return null;
+  const m = /^(?:(?:what is|write|spell|number|num)\s+)?(-?[0-9][0-9,]*)(?:\.([0-9]+))?\s+in\s+words$/.exec(q);
+  if (!m) return null;
+  const intPart = parseInt(m[1].replace(/,/g, ""), 10);
+  if (!isFinite(intPart) || Math.abs(intPart) >= 1000000000) return null;
+  return { intPart, frac: m[2] || "" };
+}
+function wordsAnswer(p) {
+  const absWords = numberToWords(Math.abs(p.intPart));
+  if (!absWords) return "";
+  let words = (p.intPart < 0 ? "Minus " : "") + absWords;
+  if (p.frac) {
+    const digits = p.frac.split("").map(d => NUM_WORDS_ONES[parseInt(d, 10)]).join(" ");
+    words += " point " + digits;
+  }
+  const shown = (p.intPart < 0 ? "-" : "") + Math.abs(p.intPart).toLocaleString("en-IN") + (p.frac ? "." + p.frac : "");
+  const copyText = shown + " in words: " + words;
+  return `<section class="card ai-card"><h2>🔢 Number in words</h2><p style="font-size:26px;margin:6px 0"><b>${esc(words)}</b></p><p>${esc(shown)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Indian numbering: 1 lakh = 1,00,000 · 1 crore = 1,00,00,000. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+}
 // Translate instant answer: "translate hello to Hindi", "translate
 // good morning into Marathi", "how do you say thank you in Spanish"
 // or "how to say hello in French" shows the translation at the top,
@@ -2402,6 +2458,8 @@ function renderInstant(query) {
   if (fuel) { const fa = fuelAnswer(fuel); if (fa) { el.innerHTML = fa; return; } }
   const dl = downloadQuery(query);
   if (dl) { const da = downloadAnswer(dl); if (da) { el.innerHTML = da; return; } }
+  const wds = wordsQuery(query);
+  if (wds) { const wa = wordsAnswer(wds); if (wa) { el.innerHTML = wa; return; } }
   const tm = timerAnswer(query);
   if (tm) { el.innerHTML = tm; return; }
   const moon = moonPhaseAnswer(query);
