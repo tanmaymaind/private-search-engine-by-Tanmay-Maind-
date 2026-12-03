@@ -2311,9 +2311,10 @@ function downloadAnswer(p) {
   return `<section class="card ai-card"><h2>⬇️ Download time</h2><p style="font-size:26px;margin:6px 0"><b>${esc(time)}</b></p><p>${esc(sizeText)} at ${esc(speedText)}</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p>${note}</section>`;
 }
 // Number in words instant answer: "12345 in words", "write 250000 in
-// words" or "10000000 in words" spells the number out, using Indian
-// numbering (lakh = 1,00,000 and crore = 1,00,00,000) — handy for
-// cheque amounts. Decimals are read digit by digit after "point"
+// words", "10000000 in words" or "how do you write 12345" spells the
+// number out, using Indian numbering (lakh = 1,00,000 and crore =
+// 1,00,00,000) — handy for cheque amounts. The singular "in word" is
+// accepted too. Decimals are read digit by digit after "point"
 // ("12.5 in words" → "Twelve point Five") and negatives get a "Minus"
 // prefix. Integers up to 99,99,99,999 are supported; anything larger
 // falls through to a normal search. Computed entirely in your browser —
@@ -2348,7 +2349,8 @@ function numberToWords(n) {
 function wordsQuery(query) {
   const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "");
   if (!q) return null;
-  const m = /^(?:(?:what is|write|spell|number|num)\s+)?(-?[0-9][0-9,]*)(?:\.([0-9]+))?\s+in\s+words$/.exec(q);
+  let m = /^(?:(?:what is|write|spell|number|num)\s+)?(-?[0-9][0-9,]*)(?:\.([0-9]+))?\s+in\s+words?$/.exec(q);
+  if (!m) m = /^(?:how\s+do\s+you\s+write|how\s+to\s+write)\s+(-?[0-9][0-9,]*)(?:\.([0-9]+))?$/.exec(q);
   if (!m) return null;
   const intPart = parseInt(m[1].replace(/,/g, ""), 10);
   if (!isFinite(intPart) || Math.abs(intPart) >= 1000000000) return null;
