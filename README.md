@@ -86,6 +86,14 @@ stored, time: type “time in Tokyo”, “what time is it in London” or
 “New York time” and the current time, date and weekday in that city
 appear at the top, with your own local time for comparison, computed
 entirely in your browser with no API call and nothing stored,
+time difference: type “time difference between Mumbai and London”,
+“time difference Tokyo and New York”, “what time is it in London
+when it is 3 pm in Mumbai” or “3 pm in Mumbai is what time in
+London” and how far ahead or behind one city is, plus the current
+time in both cities — or that time converted into the other city,
+noting the next or previous day when it crosses midnight — appears
+at the top, computed entirely in your browser with no API call and
+nothing stored,
 currency: type “100 USD to INR”, “50 dollars in rupees” or “USD to
 INR” and the converted amount appears at the top, from
 exchangerate-api.com’s free no-key API (160+ currencies, rates
