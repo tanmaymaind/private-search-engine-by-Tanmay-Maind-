@@ -1492,6 +1492,58 @@ function timeAnswer(place) {
     return `<section class="card ai-card"><h2>🕐 Time in ${esc(label)}</h2><p style="font-size:26px;margin:6px 0"><b>${esc(time)}</b></p><p>${esc(date)}${offset ? ` · ${esc(offset)}` : ""}</p><p class="muted">Your time: ${esc(mine)}. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
   } catch (e) { return ""; }
 }
+// Time difference instant answer: "time difference between Mumbai and
+// London", "time difference Tokyo and New York" or "difference in time
+// between Paris and Sydney" shows how far ahead or behind one city is
+// from the other, plus the current time in both cities. Reuses the
+// TIME_ZONES map from the time instant answer above. Offsets come from
+// Intl.DateTimeFormat with timeZoneName "shortOffset", so daylight
+// saving is handled for today. Computed entirely in your browser —
+// no API call, nothing sent anywhere, nothing stored. Only triggers on
+// those explicit patterns and only for cities in the map, so normal
+// searches never see this card.
+function tzOffsetMinutes(tz) {
+  try {
+    const parts = new Intl.DateTimeFormat("en", { timeZone: tz, timeZoneName: "shortOffset", hour: "numeric" }).formatToParts(new Date());
+    const name = (parts.find(p => p.type === "timeZoneName") || {}).value || "";
+    const m = /^GMT([+-])(\d{1,2})(?::(\d{2}))?$/.exec(name);
+    if (!m) return null;
+    const mins = parseInt(m[2], 10) * 60 + (m[3] ? parseInt(m[3], 10) : 0);
+    return m[1] === "-" ? -mins : mins;
+  } catch (e) { return null; }
+}
+function tzCityTime(tz) {
+  return new Intl.DateTimeFormat("en", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date());
+}
+function tzLabel(place) { return place.split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" "); }
+function diffText(mins) {
+  const a = Math.abs(mins);
+  const h = Math.floor(a / 60), m = a % 60;
+  if (a === 0) return "the same time";
+  return (h ? h + (h === 1 ? " hour" : " hours") : "") + (h && m ? " " : "") + (m ? m + (m === 1 ? " minute" : " minutes") : "");
+}
+function timeDiffQuery(query) {
+  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "");
+  if (!q) return null;
+  const m = /^(?:time\s+difference|difference\s+in\s+time)\s+(?:between\s+)?(.+?)\s+(?:and|vs\.?|,)\s+(.+)$/.exec(q);
+  if (!m) return null;
+  const from = m[1].trim(), to = m[2].trim();
+  if (!TIME_ZONES[from] || !TIME_ZONES[to] || from === to) return null;
+  return { from, to };
+}
+function timeDiffAnswer(p) {
+  const offFrom = tzOffsetMinutes(TIME_ZONES[p.from]);
+  const offTo = tzOffsetMinutes(TIME_ZONES[p.to]);
+  if (offFrom === null || offTo === null) return "";
+  const d = offTo - offFrom;
+  const rel = d === 0
+    ? `${tzLabel(p.to)} is on the same time as ${tzLabel(p.from)}.`
+    : `${tzLabel(p.to)} is <b>${esc(diffText(d))}</b> ${d > 0 ? "ahead of" : "behind"} ${tzLabel(p.from)}.`;
+  const copyText = d === 0
+    ? `${tzLabel(p.to)} is the same time as ${tzLabel(p.from)}`
+    : `${tzLabel(p.to)} is ${diffText(d)}${d > 0 ? " ahead of " : " behind "}${tzLabel(p.from)}`;
+  return `<section class="card ai-card"><h2>🕑 Time difference</h2><p style="font-size:22px;margin:6px 0">${rel}</p><p>${tzLabel(p.from)}: <b>${esc(tzCityTime(TIME_ZONES[p.from]))}</b> · ${tzLabel(p.to)}: <b>${esc(tzCityTime(TIME_ZONES[p.to]))}</b></p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Offsets are for today, so daylight saving is included. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+}
 // Currency converter instant answer: "100 USD to INR", "50 dollars
 // in rupees", "USD to INR" or "convert 100 euros to pounds" shows the
 // converted amount at the top, from exchangerate-api.com's free
@@ -2431,6 +2483,8 @@ function renderInstant(query) {
   if (sync) { el.innerHTML = sync; return; }
   const tPlace = timePlace(query);
   if (tPlace) { const t = timeAnswer(tPlace); if (t) { el.innerHTML = t; return; } }
+  const tDiff = timeDiffQuery(query);
+  if (tDiff) { const td = timeDiffAnswer(tDiff); if (td) { el.innerHTML = td; return; } }
   const curr = currencyQuery(query);
   if (curr) {
     const amt = currencyFmt(curr.amount);
