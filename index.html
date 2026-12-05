@@ -2160,10 +2160,17 @@ function interestAnswer(p) {
 // maturity value. Returns are assumed steady — actual market returns
 // vary, so the card says so.
 function sipQuery(query) {
-  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much is)\s+/, "");
+  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much(?: is)?)\s+/, "");
   if (!q) return null;
+  // Reverse: "sip to reach 1000000 in 5 years at 12%" — how much to
+  // invest each month to reach a target. "monthly sip" and "monthly
+  // investment" starters work too.
+  let m = /^(?:monthly\s+)?(?:sip(?:\s+calculator)?|monthly\s+investment|invest(?:ing)?)\s+to\s+reach\s+([0-9.,]+)\s*(?:in\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|returns?|return))?$/.exec(q);
+  if (m) return sipTargetParsed(m[1], m[4], m[2], m[3]);
+  m = /^(?:monthly\s+)?(?:sip(?:\s+calculator)?|monthly\s+investment|invest(?:ing)?)\s+to\s+reach\s+([0-9.,]+)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|returns?|return))?\s*(?:in\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
+  if (m) return sipTargetParsed(m[1], m[2], m[3], m[4]);
   // "sip 5000 monthly for 10 years at 12%" (rate after the tenure).
-  let m = /^(?:sip(?:\s+calculator)?|monthly\s+investment|invest(?:ing)?)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+month|monthly|a\s+month|\/month|pm)?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|returns?|return))?$/.exec(q);
+  m = /^(?:sip(?:\s+calculator)?|monthly\s+investment|invest(?:ing)?)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+month|monthly|a\s+month|\/month|pm)?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|returns?|return))?$/.exec(q);
   if (m) return sipParsed(m[1], m[4], m[2], m[3]);
   // "sip 5000 at 12% for 10 years" (rate before the tenure).
   m = /^(?:sip(?:\s+calculator)?|monthly\s+investment|invest(?:ing)?)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+month|monthly|a\s+month|\/month|pm)?\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|returns?|return))?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
@@ -2178,13 +2185,34 @@ function sipParsed(monthlyText, rateText, tenureText, tenureUnit) {
   if (!isFinite(monthly) || !isFinite(rate) || !isFinite(months)) return null;
   if (monthly < 100 || monthly > 1000000 || rate < 0 || rate > 30) return null;
   if (months < 1 || months > 360 || Math.floor(months) !== months) return null;
-  return { monthly, rate, months };
+  return { mode: "grow", monthly, rate, months };
+}
+function sipTargetParsed(targetText, rateText, tenureText, tenureUnit) {
+  const target = parseFloat(targetText.replace(/,/g, ""));
+  const rate = parseFloat(rateText);
+  let months = parseFloat(tenureText);
+  if (!tenureUnit.startsWith("month")) months = months * 12;
+  if (!isFinite(target) || !isFinite(rate) || !isFinite(months)) return null;
+  if (target < 10000 || target > 100000000 || rate < 0 || rate > 30) return null;
+  if (months < 1 || months > 360 || Math.floor(months) !== months) return null;
+  return { mode: "target", target, rate, months };
 }
 function sipTenure(months) {
   return months % 12 === 0 ? String(months / 12) + (months / 12 === 1 ? " year" : " years") : String(months) + " months";
 }
 function sipAnswer(p) {
   const i = p.rate / 1200;
+  if (p.mode === "target") {
+    // Invert the SIP future-value formula to find the monthly amount.
+    const monthly = i === 0 ? p.target / p.months : p.target * i / ((Math.pow(1 + i, p.months) - 1) * (1 + i));
+    const invested = monthly * p.months;
+    const monthlyText = tipMoney(monthly);
+    const investedText = tipMoney(invested);
+    const targetText = tipMoney(p.target);
+    if (!monthlyText || !investedText || !targetText) return "";
+    const copyText = `SIP to reach ${targetText}: invest ${monthlyText} a month, total invested ${investedText}`;
+    return `<section class="card ai-card"><h2>📈 SIP calculator</h2><p style="font-size:26px;margin:6px 0">Monthly SIP needed: <b>₹${monthlyText}</b></p><p style="font-size:20px;margin:6px 0">To reach <b>₹${targetText}</b> · Total invested: <b>₹${investedText}</b></p><p>At ${esc(String(p.rate))}% p.a. for ${esc(sipTenure(p.months))} (${esc(String(p.months))} months)</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Assumes a steady ${esc(String(p.rate))}% annual return — actual market returns vary. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+  }
   const invested = p.monthly * p.months;
   const maturity = i === 0 ? invested : p.monthly * ((Math.pow(1 + i, p.months) - 1) / i) * (1 + i);
   const gains = maturity - invested;
