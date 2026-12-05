@@ -167,6 +167,14 @@ spelled out appears at the top, using Indian numbering (lakh and
 crore), with decimals read digit by digit and negatives shown as
 “Minus”, plus a Copy button for the result, computed entirely in
 your browser with no API call and nothing stored,
+SIP calculator: type “sip 5000 monthly for 10 years at 12%”,
+“sip 10000 per month for 5 years at 10%” or “monthly investment
+5000 for 3 years at 8%” and the maturity value, the total invested
+and the wealth gained appear at the top, or type “sip to reach
+1000000 in 5 years at 12%” and the monthly amount needed to reach
+that target appears instead, computed entirely in your browser
+with no API call and nothing stored (returns are assumed steady —
+actual market returns vary),
 and shareable
 search links: searching updates the address bar to `?q=your query`
 (in place, with no extra history entry and nothing stored), with a
