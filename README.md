@@ -175,6 +175,15 @@ and the wealth gained appear at the top, or type “sip to reach
 that target appears instead, computed entirely in your browser
 with no API call and nothing stored (returns are assumed steady —
 actual market returns vary),
+RD calculator: type “rd 5000 monthly for 5 years at 7%”,
+“recurring deposit 10000 per month for 3 years at 6.5%” or
+“monthly rd 2000 for 2 years at 7%” and the maturity value, the
+total invested and the interest earned appear at the top, or type
+“rd to reach 1000000 in 5 years at 7%” and the monthly deposit
+needed to reach that target appears instead, computed entirely in
+your browser with no API call and nothing stored, using the
+standard bank formula with quarterly compounding (bank RD rates
+vary),
 and shareable
 search links: searching updates the address bar to `?q=your query`
 (in place, with no extra history entry and nothing stored), with a
