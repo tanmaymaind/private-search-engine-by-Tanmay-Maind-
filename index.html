@@ -2230,7 +2230,8 @@ function sipAnswer(p) {
 // value, the total invested and the interest earned, using the standard
 // Indian bank RD formula with quarterly compounding (each monthly
 // instalment earns interest from the month it is paid, the way banks
-// compute it). Computed entirely in your browser — no API call,
+// compute it). The reverse question works too: "rd to reach 1000000 in
+// 5 years at 7%" shows the monthly deposit needed to reach a target. Computed entirely in your browser — no API call,
 // nothing sent anywhere, nothing stored. Only triggers on those
 // explicit patterns, so normal searches never see this card.
 // Implausible numbers fall through to a normal search instead of
@@ -2239,8 +2240,15 @@ function sipAnswer(p) {
 function rdQuery(query) {
   const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much(?: is)?)\s+/, "");
   if (!q) return null;
+  // Reverse: "rd to reach 1000000 in 5 years at 7%" — how much to
+  // deposit each month to reach a target. "monthly rd" and "recurring
+  // deposit" starters work too.
+  let m = /^(?:monthly\s+)?(?:rd(?:\s+calculator)?|recurring\s+deposit)\s+to\s+reach\s+([0-9.,]+)\s*(?:in\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?$/.exec(q);
+  if (m) return rdTargetParsed(m[1], m[4], m[2], m[3]);
+  m = /^(?:monthly\s+)?(?:rd(?:\s+calculator)?|recurring\s+deposit)\s+to\s+reach\s+([0-9.,]+)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?\s*(?:in\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
+  if (m) return rdTargetParsed(m[1], m[2], m[3], m[4]);
   // "rd 5000 monthly for 5 years at 7%" (rate after the tenure).
-  let m = /^(?:monthly\s+)?(?:rd(?:\s+calculator)?|recurring\s+deposit)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+month|monthly|a\s+month|\/month|pm)?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?$/.exec(q);
+  m = /^(?:monthly\s+)?(?:rd(?:\s+calculator)?|recurring\s+deposit)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+month|monthly|a\s+month|\/month|pm)?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?$/.exec(q);
   if (m) return rdParsed(m[1], m[4], m[2], m[3]);
   // "rd 5000 at 7% for 5 years" (rate before the tenure).
   m = /^(?:monthly\s+)?(?:rd(?:\s+calculator)?|recurring\s+deposit)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+month|monthly|a\s+month|\/month|pm)?\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
@@ -2257,6 +2265,16 @@ function rdParsed(monthlyText, rateText, tenureText, tenureUnit) {
   if (months < 6 || months > 120 || Math.floor(months) !== months) return null;
   return { mode: "grow", monthly, rate, months };
 }
+function rdTargetParsed(targetText, rateText, tenureText, tenureUnit) {
+  const target = parseFloat(targetText.replace(/,/g, ""));
+  const rate = parseFloat(rateText);
+  let months = parseFloat(tenureText);
+  if (!tenureUnit.startsWith("month")) months = months * 12;
+  if (!isFinite(target) || !isFinite(rate) || !isFinite(months)) return null;
+  if (target < 10000 || target > 100000000 || rate < 0 || rate > 15) return null;
+  if (months < 6 || months > 120 || Math.floor(months) !== months) return null;
+  return { mode: "target", target, rate, months };
+}
 function rdTenure(months) {
   return months % 12 === 0 ? String(months / 12) + (months / 12 === 1 ? " year" : " years") : String(months) + " months";
 }
@@ -2266,6 +2284,17 @@ function rdAnswer(p) {
   // instalment compounds from the month it is paid.
   const i = p.rate / 400;
   const n = p.months / 3;
+  if (p.mode === "target") {
+    // Invert the RD formula to find the monthly deposit.
+    const monthly = i === 0 ? p.target / p.months : p.target * (1 - Math.pow(1 + i, -1 / 3)) / (Math.pow(1 + i, n) - 1);
+    const invested = monthly * p.months;
+    const monthlyText = tipMoney(monthly);
+    const investedText = tipMoney(invested);
+    const targetText = tipMoney(p.target);
+    if (!monthlyText || !investedText || !targetText) return "";
+    const copyText = `RD to reach ${targetText}: deposit ${monthlyText} a month, total invested ${investedText}`;
+    return `<section class="card ai-card"><h2>🏦 RD calculator</h2><p style="font-size:26px;margin:6px 0">Monthly RD needed: <b>₹${monthlyText}</b></p><p style="font-size:20px;margin:6px 0">To reach <b>₹${targetText}</b> · Total invested: <b>₹${investedText}</b></p><p>At ${esc(String(p.rate))}% p.a. for ${esc(rdTenure(p.months))} (${esc(String(p.months))} months), compounded quarterly</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Banks compound RD interest quarterly — rates vary by bank. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+  }
   const maturity = i === 0 ? p.monthly * p.months : p.monthly * (Math.pow(1 + i, n) - 1) / (1 - Math.pow(1 + i, -1 / 3));
   const invested = p.monthly * p.months;
   const interest = maturity - invested;
