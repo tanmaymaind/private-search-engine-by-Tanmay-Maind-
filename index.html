@@ -2306,6 +2306,51 @@ function rdAnswer(p) {
   const copyText = `RD maturity value ${maturityText}, invested ${investedText}, interest earned ${interestText}`;
   return `<section class="card ai-card"><h2>🏦 RD calculator</h2><p style="font-size:26px;margin:6px 0">Maturity value: <b>₹${maturityText}</b></p><p style="font-size:20px;margin:6px 0">Invested: <b>₹${investedText}</b> · Interest earned: <b>₹${interestText}</b></p><p>₹${monthlyText} a month at ${esc(String(p.rate))}% p.a. for ${esc(rdTenure(p.months))} (${esc(String(p.months))} months), compounded quarterly</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Banks compound RD interest quarterly — rates vary by bank. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
 }
+// FD (fixed deposit) calculator instant answer: "fd 100000 for 5 years
+// at 7%", "fixed deposit 50000 for 3 years at 6.5%" or "fd 200000 for
+// 18 months at 7%" shows the maturity value, the amount deposited and
+// the interest earned, using the standard Indian bank FD formula with
+// quarterly compounding. Computed entirely in your browser — no API call,
+// nothing sent anywhere, nothing stored. Only triggers on those explicit
+// patterns, so normal searches never see this card. Implausible numbers
+// fall through to a normal search instead of showing a nonsense
+// maturity value. Bank FD rates vary, so the card says so.
+function fdQuery(query) {
+  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much(?: is)?)\s+/, "");
+  if (!q) return null;
+  // "fd 100000 for 5 years at 7%" (rate after the tenure).
+  let m = /^(?:fd(?:\s+calculator)?|fixed\s+deposit)\s+(?:of\s+)?([0-9.,]+)\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?$/.exec(q);
+  if (m) return fdParsed(m[1], m[4], m[2], m[3]);
+  // "fd 100000 at 7% for 5 years" (rate before the tenure).
+  m = /^(?:fd(?:\s+calculator)?|fixed\s+deposit)\s+(?:of\s+)?([0-9.,]+)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
+  if (m) return fdParsed(m[1], m[2], m[3], m[4]);
+  return null;
+}
+function fdParsed(principalText, rateText, tenureText, tenureUnit) {
+  const principal = parseFloat(principalText.replace(/,/g, ""));
+  const rate = parseFloat(rateText);
+  let months = parseFloat(tenureText);
+  if (!tenureUnit.startsWith("month")) months = months * 12;
+  if (!isFinite(principal) || !isFinite(rate) || !isFinite(months)) return null;
+  if (principal < 1000 || principal > 100000000 || rate < 0 || rate > 15) return null;
+  if (months < 1 || months > 120 || Math.floor(months) !== months) return null;
+  return { mode: "grow", principal, rate, months };
+}
+function fdTenure(months) {
+  return months % 12 === 0 ? String(months / 12) + (months / 12 === 1 ? " year" : " years") : String(months) + " months";
+}
+function fdAnswer(p) {
+  // Standard bank FD formula, quarterly compounding.
+  const factor = Math.pow(1 + p.rate / 400, 4 * p.months / 12);
+  const maturity = p.principal * factor;
+  const interest = maturity - p.principal;
+  const maturityText = tipMoney(maturity);
+  const depositedText = tipMoney(p.principal);
+  const interestText = tipMoney(interest);
+  if (!maturityText || !depositedText || !interestText) return "";
+  const copyText = `FD maturity value ${maturityText}, deposited ${depositedText}, interest earned ${interestText}`;
+  return `<section class="card ai-card"><h2>🏦 FD calculator</h2><p style="font-size:26px;margin:6px 0">Maturity value: <b>₹${maturityText}</b></p><p style="font-size:20px;margin:6px 0">Deposited: <b>₹${depositedText}</b> · Interest earned: <b>₹${interestText}</b></p><p>₹${depositedText} at ${esc(String(p.rate))}% p.a. for ${esc(fdTenure(p.months))} (${esc(String(p.months))} months), compounded quarterly</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Banks compound FD interest quarterly — rates vary by bank. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+}
 // Travel time instant answer: "how long to travel 300 km at 60 kmph",
 // "travel time 120 km at 40 km/h" or "time to cover 500 km at 80 kmph"
 // shows how long the trip takes, in hours and minutes. The reverse
@@ -2721,6 +2766,8 @@ function renderInstant(query) {
   if (sip) { const sa = sipAnswer(sip); if (sa) { el.innerHTML = sa; return; } }
   const rd = rdQuery(query);
   if (rd) { const ra = rdAnswer(rd); if (ra) { el.innerHTML = ra; return; } }
+  const fd = fdQuery(query);
+  if (fd) { const fa = fdAnswer(fd); if (fa) { el.innerHTML = fa; return; } }
   const trv = travelQuery(query);
   if (trv) { el.innerHTML = travelAnswer(trv); return; }
   const fuel = fuelQuery(query);
