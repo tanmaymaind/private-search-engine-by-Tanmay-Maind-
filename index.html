@@ -2310,7 +2310,9 @@ function rdAnswer(p) {
 // at 7%", "fixed deposit 50000 for 3 years at 6.5%" or "fd 200000 for
 // 18 months at 7%" shows the maturity value, the amount deposited and
 // the interest earned, using the standard Indian bank FD formula with
-// quarterly compounding. Computed entirely in your browser — no API call,
+// quarterly compounding. The reverse question works too: "fd to reach
+// 1000000 in 5 years at 7%" shows the deposit needed today to reach a
+// target. Computed entirely in your browser — no API call,
 // nothing sent anywhere, nothing stored. Only triggers on those explicit
 // patterns, so normal searches never see this card. Implausible numbers
 // fall through to a normal search instead of showing a nonsense
@@ -2318,8 +2320,14 @@ function rdAnswer(p) {
 function fdQuery(query) {
   const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much(?: is)?)\s+/, "");
   if (!q) return null;
+  // Reverse: "fd to reach 1000000 in 5 years at 7%" — how much to
+  // deposit today to reach a target. "fixed deposit" starter works too.
+  let m = /^(?:fd(?:\s+calculator)?|fixed\s+deposit)\s+to\s+reach\s+([0-9.,]+)\s*(?:in\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?$/.exec(q);
+  if (m) return fdTargetParsed(m[1], m[4], m[2], m[3]);
+  m = /^(?:fd(?:\s+calculator)?|fixed\s+deposit)\s+to\s+reach\s+([0-9.,]+)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?\s*(?:in\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
+  if (m) return fdTargetParsed(m[1], m[2], m[3], m[4]);
   // "fd 100000 for 5 years at 7%" (rate after the tenure).
-  let m = /^(?:fd(?:\s+calculator)?|fixed\s+deposit)\s+(?:of\s+)?([0-9.,]+)\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?$/.exec(q);
+  m = /^(?:fd(?:\s+calculator)?|fixed\s+deposit)\s+(?:of\s+)?([0-9.,]+)\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?$/.exec(q);
   if (m) return fdParsed(m[1], m[4], m[2], m[3]);
   // "fd 100000 at 7% for 5 years" (rate before the tenure).
   m = /^(?:fd(?:\s+calculator)?|fixed\s+deposit)\s+(?:of\s+)?([0-9.,]+)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?|months?)$/.exec(q);
@@ -2336,12 +2344,33 @@ function fdParsed(principalText, rateText, tenureText, tenureUnit) {
   if (months < 1 || months > 120 || Math.floor(months) !== months) return null;
   return { mode: "grow", principal, rate, months };
 }
+function fdTargetParsed(targetText, rateText, tenureText, tenureUnit) {
+  const target = parseFloat(targetText.replace(/,/g, ""));
+  const rate = parseFloat(rateText);
+  let months = parseFloat(tenureText);
+  if (!tenureUnit.startsWith("month")) months = months * 12;
+  if (!isFinite(target) || !isFinite(rate) || !isFinite(months)) return null;
+  if (target < 10000 || target > 100000000 || rate < 0 || rate > 15) return null;
+  if (months < 1 || months > 120 || Math.floor(months) !== months) return null;
+  return { mode: "target", target, rate, months };
+}
 function fdTenure(months) {
   return months % 12 === 0 ? String(months / 12) + (months / 12 === 1 ? " year" : " years") : String(months) + " months";
 }
 function fdAnswer(p) {
   // Standard bank FD formula, quarterly compounding.
   const factor = Math.pow(1 + p.rate / 400, 4 * p.months / 12);
+  if (p.mode === "target") {
+    // Invert the FD formula to find the deposit needed today.
+    const principal = p.target / factor;
+    const interest = p.target - principal;
+    const principalText = tipMoney(principal);
+    const targetText = tipMoney(p.target);
+    const interestText = tipMoney(interest);
+    if (!principalText || !targetText || !interestText) return "";
+    const copyText = `FD to reach ${targetText}: deposit ${principalText} today, interest earned ${interestText}`;
+    return `<section class="card ai-card"><h2>🏦 FD calculator</h2><p style="font-size:26px;margin:6px 0">Deposit needed today: <b>₹${principalText}</b></p><p style="font-size:20px;margin:6px 0">To reach <b>₹${targetText}</b> · Interest earned: <b>₹${interestText}</b></p><p>At ${esc(String(p.rate))}% p.a. for ${esc(fdTenure(p.months))} (${esc(String(p.months))} months), compounded quarterly</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Banks compound FD interest quarterly — rates vary by bank. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
+  }
   const maturity = p.principal * factor;
   const interest = maturity - p.principal;
   const maturityText = tipMoney(maturity);
