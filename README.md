@@ -184,6 +184,15 @@ needed to reach that target appears instead, computed entirely in
 your browser with no API call and nothing stored, using the
 standard bank formula with quarterly compounding (bank RD rates
 vary),
+FD calculator: type “fd 100000 for 5 years at 7%”,
+“fixed deposit 50000 for 3 years at 6.5%” or
+“fd 200000 for 18 months at 7%” and the maturity value, the
+amount deposited and the interest earned appear at the top, or type
+“fd to reach 1000000 in 5 years at 7%” and the deposit needed
+today to reach that target appears instead, computed entirely in
+your browser with no API call and nothing stored, using the
+standard bank formula with quarterly compounding (bank FD rates
+vary),
 and shareable
 search links: searching updates the address bar to `?q=your query`
 (in place, with no extra history entry and nothing stored), with a
