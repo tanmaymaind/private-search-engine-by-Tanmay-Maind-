@@ -193,6 +193,18 @@ today to reach that target appears instead, computed entirely in
 your browser with no API call and nothing stored, using the
 standard bank formula with quarterly compounding (bank FD rates
 vary),
+PPF calculator: type “ppf 150000 yearly for 15 years at 7.1%”,
+“ppf 12500 monthly for 15 years at 7.1%” or “ppf 150000 for
+15 years” (the rate is optional — without one the current PPF rate
+of 7.1% is used) and the maturity value, the total invested and the
+interest earned appear at the top, or type “ppf to reach 1000000 in
+15 years at 7.1%” and the monthly deposit needed to reach that
+target appears instead, computed entirely in your browser with no
+API call and nothing stored, using the standard PPF formula with
+deposits at the start of each year, compounded annually (PPF
+deposits are capped at Rs 1,50,000 a year and the account runs at
+least 15 years; the government sets the rate and changes it from
+time to time),
 and shareable
 search links: searching updates the address bar to `?q=your query`
 (in place, with no extra history entry and nothing stored), with a
