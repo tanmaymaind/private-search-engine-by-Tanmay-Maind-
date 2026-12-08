@@ -2387,7 +2387,9 @@ function fdAnswer(p) {
 // invested and the interest earned, using the standard PPF formula:
 // deposits made at the start of each year, compounded annually.
 // The rate is optional — without one the current PPF rate of 7.1%
-// p.a. is used and the card says so. Computed entirely in your
+// p.a. is used and the card says so. The reverse question works too:
+// "ppf to reach 1000000 in 15 years at 7.1%" shows the monthly
+// deposit needed to reach a target. Computed entirely in your
 // browser — no API call, nothing sent anywhere, nothing stored.
 // Only triggers on those explicit patterns, so normal searches never
 // see this card. Implausible numbers fall through to a normal search
@@ -2398,8 +2400,15 @@ const PPF_DEFAULT_RATE = 7.1;
 function ppfQuery(query) {
   const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much(?: is)?)\s+/, "");
   if (!q) return null;
+  // Reverse: "ppf to reach 1000000 in 15 years at 7.1%" — monthly
+  // deposit needed to reach a target. "public provident fund" starter
+  // works too; the rate is optional and defaults to 7.1%.
+  let m = /^(?:ppf(?:\s+calculator)?|public\s+provident\s+fund)\s+to\s+reach\s+([0-9.,]+)\s*(?:in\s+)?([0-9.]+)\s*(years?|yrs?)(?:\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?)?$/.exec(q);
+  if (m) return ppfTargetParsed(m[1], m[4], m[2]);
+  m = /^(?:ppf(?:\s+calculator)?|public\s+provident\s+fund)\s+to\s+reach\s+([0-9.,]+)\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?\s*(?:in\s+)?([0-9.]+)\s*(years?|yrs?)$/.exec(q);
+  if (m) return ppfTargetParsed(m[1], m[2], m[3]);
   // "ppf 12500 monthly for 15 years at 7.1%" — monthly deposits.
-  let m = /^(?:ppf(?:\s+calculator)?|public\s+provident\s+fund)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+month|monthly|a\s+month)\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?)(?:\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?)?$/.exec(q);
+  m = /^(?:ppf(?:\s+calculator)?|public\s+provident\s+fund)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+month|monthly|a\s+month)\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?)(?:\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?)?$/.exec(q);
   if (m) return ppfParsed(m[1], m[5], m[2], "monthly");
   // "ppf 150000 yearly for 15 years at 7.1%" — yearly deposits
   // ("per year", "a year", "annually", or no frequency at all).
@@ -2419,6 +2428,16 @@ function ppfParsed(amountText, rateText, yearsText, frequency) {
   if (years < 15 || years > 50 || Math.floor(years) !== years) return null;
   return { mode: "grow", amount, frequency, rate, years, rateDefaulted: !rateText };
 }
+function ppfTargetParsed(targetText, rateText, yearsText) {
+  const target = parseFloat(targetText.replace(/,/g, ""));
+  const rate = rateText ? parseFloat(rateText) : PPF_DEFAULT_RATE;
+  const years = parseFloat(yearsText);
+  if (!isFinite(target) || !isFinite(rate) || !isFinite(years)) return null;
+  if (target < 100000 || target > 100000000) return null;
+  if (rate < 0 || rate > 15) return null;
+  if (years < 15 || years > 50 || Math.floor(years) !== years) return null;
+  return { mode: "target", target, rate, years, rateDefaulted: !rateText };
+}
 function ppfTenure(years) {
   return String(years) + (years === 1 ? " year" : " years");
 }
@@ -2433,6 +2452,20 @@ function ppfAnswer(p) {
   const rateNote = p.rateDefaulted ? " (current PPF rate)" : "";
   const copyBtn = (copyText) => `<p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p>`;
   const footNote = `<p class="muted">PPF deposits are capped at ₹1,50,000 a year and the account runs at least 15 years — the rate is set by the government and changes from time to time. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p>`;
+  if (p.mode === "target") {
+    // Invert the PPF formula to find the deposit needed each year.
+    const yearly = p.target / factor;
+    const monthly = yearly / 12;
+    const invested = yearly * p.years;
+    const interest = p.target - invested;
+    const monthlyText = tipMoney(monthly);
+    const targetText = tipMoney(p.target);
+    const investedText = tipMoney(invested);
+    const interestText = tipMoney(interest);
+    if (!monthlyText || !targetText || !investedText || !interestText) return "";
+    const copyText = `PPF to reach ${targetText}: deposit ${monthlyText} a month, total invested ${investedText}, interest earned ${interestText}`;
+    return `<section class="card ai-card"><h2>🏦 PPF calculator</h2><p style="font-size:26px;margin:6px 0">Deposit needed: <b>₹${monthlyText} a month</b></p><p style="font-size:20px;margin:6px 0">To reach <b>₹${targetText}</b> · Total invested: <b>₹${investedText}</b> · Interest earned: <b>₹${interestText}</b></p><p>At ${esc(String(p.rate))}% p.a.${rateNote} for ${esc(ppfTenure(p.years))}, deposits at the start of each year, compounded annually</p>${copyBtn(copyText)}${footNote}</section>`;
+  }
   const yearly = p.frequency === "monthly" ? p.amount * 12 : p.amount;
   const maturity = yearly * factor;
   const invested = yearly * p.years;
