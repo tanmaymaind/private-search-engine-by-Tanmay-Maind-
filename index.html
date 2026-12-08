@@ -2380,6 +2380,73 @@ function fdAnswer(p) {
   const copyText = `FD maturity value ${maturityText}, deposited ${depositedText}, interest earned ${interestText}`;
   return `<section class="card ai-card"><h2>🏦 FD calculator</h2><p style="font-size:26px;margin:6px 0">Maturity value: <b>₹${maturityText}</b></p><p style="font-size:20px;margin:6px 0">Deposited: <b>₹${depositedText}</b> · Interest earned: <b>₹${interestText}</b></p><p>₹${depositedText} at ${esc(String(p.rate))}% p.a. for ${esc(fdTenure(p.months))} (${esc(String(p.months))} months), compounded quarterly</p><p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p><p class="muted">Banks compound FD interest quarterly — rates vary by bank. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p></section>`;
 }
+// PPF (Public Provident Fund) calculator instant answer: "ppf 150000
+// yearly for 15 years at 7.1%", "ppf 12500 monthly for 15 years at
+// 7.1%", "ppf 150000 for 15 years at 7.1%" or "public provident fund
+// 100000 yearly for 20 years" shows the maturity value, the total
+// invested and the interest earned, using the standard PPF formula:
+// deposits made at the start of each year, compounded annually.
+// The rate is optional — without one the current PPF rate of 7.1%
+// p.a. is used and the card says so. Computed entirely in your
+// browser — no API call, nothing sent anywhere, nothing stored.
+// Only triggers on those explicit patterns, so normal searches never
+// see this card. Implausible numbers fall through to a normal search
+// instead of showing a nonsense maturity value. PPF deposits are
+// capped at Rs 1,50,000 a year and the account runs at least 15
+// years, so the card says so.
+const PPF_DEFAULT_RATE = 7.1;
+function ppfQuery(query) {
+  const q = (query || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.]\s*$/, "").replace(/^(?:what(?:'s| is)(?: the)?|calculate|how much(?: is)?)\s+/, "");
+  if (!q) return null;
+  // "ppf 12500 monthly for 15 years at 7.1%" — monthly deposits.
+  let m = /^(?:ppf(?:\s+calculator)?|public\s+provident\s+fund)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+month|monthly|a\s+month)\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?)(?:\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?)?$/.exec(q);
+  if (m) return ppfParsed(m[1], m[5], m[2], "monthly");
+  // "ppf 150000 yearly for 15 years at 7.1%" — yearly deposits
+  // ("per year", "a year", "annually", or no frequency at all).
+  m = /^(?:ppf(?:\s+calculator)?|public\s+provident\s+fund)\s+(?:of\s+)?([0-9.,]+)\s*(?:per\s+year|yearly|annually|a\s+year)?\s*(?:for\s+)?([0-9.]+)\s*(years?|yrs?)(?:\s*(?:at\s+)?([0-9.]+)\s*(?:%|percent)(?:\s*(?:per\s+year|p\.?\s*a\.?|annual(?:ly)?|interest))?)?$/.exec(q);
+  if (m) return ppfParsed(m[1], m[4], m[2], "yearly");
+  return null;
+}
+function ppfParsed(amountText, rateText, yearsText, frequency) {
+  const amount = parseFloat(amountText.replace(/,/g, ""));
+  const rate = rateText ? parseFloat(rateText) : PPF_DEFAULT_RATE;
+  const years = parseFloat(yearsText);
+  if (!isFinite(amount) || !isFinite(rate) || !isFinite(years)) return null;
+  const yearly = frequency === "monthly" ? amount * 12 : amount;
+  if (yearly < 500 || yearly > 150000) return null;
+  if (frequency === "monthly" && amount > 12500) return null;
+  if (rate < 0 || rate > 15) return null;
+  if (years < 15 || years > 50 || Math.floor(years) !== years) return null;
+  return { mode: "grow", amount, frequency, rate, years, rateDefaulted: !rateText };
+}
+function ppfTenure(years) {
+  return String(years) + (years === 1 ? " year" : " years");
+}
+function ppfFactor(rate, years) {
+  // Annuity-due factor: deposits at the start of each year.
+  const i = rate / 100;
+  if (i === 0) return years;
+  return ((Math.pow(1 + i, years) - 1) / i) * (1 + i);
+}
+function ppfAnswer(p) {
+  const factor = ppfFactor(p.rate, p.years);
+  const rateNote = p.rateDefaulted ? " (current PPF rate)" : "";
+  const copyBtn = (copyText) => `<p><button class="clear-btn" type="button" data-v="${esc(copyText)}" onclick="if (navigator.clipboard) navigator.clipboard.writeText(this.dataset.v).then(() => toast('Result copied.'));">📋 Copy result</button></p>`;
+  const footNote = `<p class="muted">PPF deposits are capped at ₹1,50,000 a year and the account runs at least 15 years — the rate is set by the government and changes from time to time. Calculated in your browser — nothing is sent anywhere, and nothing is stored.</p>`;
+  const yearly = p.frequency === "monthly" ? p.amount * 12 : p.amount;
+  const maturity = yearly * factor;
+  const invested = yearly * p.years;
+  const interest = maturity - invested;
+  const maturityText = tipMoney(maturity);
+  const investedText = tipMoney(invested);
+  const interestText = tipMoney(interest);
+  const depositText = tipMoney(p.amount);
+  const yearlyText = tipMoney(yearly);
+  if (!maturityText || !investedText || !interestText || !depositText || !yearlyText) return "";
+  const depositLine = p.frequency === "monthly" ? `₹${depositText} a month (₹${yearlyText} a year)` : `₹${depositText} a year`;
+  const copyText = `PPF maturity value ${maturityText}, invested ${investedText}, interest earned ${interestText}`;
+  return `<section class="card ai-card"><h2>🏦 PPF calculator</h2><p style="font-size:26px;margin:6px 0">Maturity value: <b>₹${maturityText}</b></p><p style="font-size:20px;margin:6px 0">Invested: <b>₹${investedText}</b> · Interest earned: <b>₹${interestText}</b></p><p>${depositLine} at ${esc(String(p.rate))}% p.a.${rateNote} for ${esc(ppfTenure(p.years))} (${esc(String(p.years * 12))} months), deposits at the start of each year, compounded annually</p>${copyBtn(copyText)}${footNote}</section>`;
+}
 // Travel time instant answer: "how long to travel 300 km at 60 kmph",
 // "travel time 120 km at 40 km/h" or "time to cover 500 km at 80 kmph"
 // shows how long the trip takes, in hours and minutes. The reverse
@@ -2797,6 +2864,8 @@ function renderInstant(query) {
   if (rd) { const ra = rdAnswer(rd); if (ra) { el.innerHTML = ra; return; } }
   const fd = fdQuery(query);
   if (fd) { const fa = fdAnswer(fd); if (fa) { el.innerHTML = fa; return; } }
+  const ppf = ppfQuery(query);
+  if (ppf) { const pa = ppfAnswer(ppf); if (pa) { el.innerHTML = pa; return; } }
   const trv = travelQuery(query);
   if (trv) { el.innerHTML = travelAnswer(trv); return; }
   const fuel = fuelQuery(query);
